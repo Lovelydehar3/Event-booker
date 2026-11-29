@@ -47,7 +47,10 @@ exports.register = async (req, res) => {
             createdAt: new Date()
         });
 
-        await sendOTPEmail(email, otp, 'account_verification');
+        // Fire-and-forget — don't block registration if email fails
+        sendOTPEmail(email, otp, 'account_verification').catch(err =>
+            console.error('OTP email failed (non-blocking):', err.message)
+        );
 
         res.status(201).json({
             message: 'OTP sent to email. Please verify.',
@@ -89,7 +92,10 @@ exports.login = async (req, res) => {
                 createdAt: new Date()
             });
 
-            await sendOTPEmail(user.email, otp, 'account_verification');
+            // Fire-and-forget — don't block login if email fails
+            sendOTPEmail(user.email, otp, 'account_verification').catch(err =>
+                console.error('OTP email failed (non-blocking):', err.message)
+            );
 
             return res.status(403).json({
                 message: 'Account not verified',

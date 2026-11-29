@@ -26,7 +26,6 @@ const EventDetail = () => {
         }
     };
 
-    // Check if user already has an active booking for this event
     const checkExistingBooking = async () => {
         if (!user) return;
         try {
@@ -57,9 +56,9 @@ const EventDetail = () => {
 
         try {
             await api.post('/bookings', { eventId: event._id });
-            setSuccessMsg('Booking request sent! Awaiting admin approval. You will receive an email when confirmed.');
+            setSuccessMsg('Booking requested! Awaiting admin confirmation.');
             setAlreadyBooked(true);
-            // Re-fetch event to get accurate seat count
+            // Re-fetch to get accurate seat count from server
             await fetchEvent();
         } catch (err) {
             setError(err.response?.data?.message || 'Booking failed');
@@ -144,20 +143,18 @@ const EventDetail = () => {
                             onClick={handleBooking}
                             disabled={isSoldOut || bookingLoading || alreadyBooked}
                             className={`w-full py-4 px-6 rounded-xl font-bold text-lg transition shadow-lg ${
-                                isSoldOut
-                                    ? 'bg-red-100 text-red-500 cursor-not-allowed'
-                                    : alreadyBooked
-                                        ? 'bg-gray-200 text-gray-500 cursor-not-allowed'
-                                        : 'bg-gray-900 hover:bg-black text-white hover:shadow-xl hover:-translate-y-1'
+                                isSoldOut || alreadyBooked
+                                    ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                    : 'bg-gray-900 hover:bg-black text-white hover:shadow-xl hover:-translate-y-1'
                             }`}
                         >
                             {bookingLoading
                                 ? 'Processing...'
-                                : isSoldOut
-                                    ? 'Sold Out'
-                                    : alreadyBooked
-                                        ? 'Request Sent ✓'
-                                        : 'Request Booking'}
+                                : alreadyBooked
+                                    ? 'Request Sent'
+                                    : isSoldOut
+                                        ? 'Sold Out'
+                                        : 'Confirm Registration'}
                         </button>
 
                         {error && <p className="text-red-500 mt-4 text-center font-medium bg-red-50 p-2 rounded">{error}</p>}
