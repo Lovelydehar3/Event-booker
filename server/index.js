@@ -14,7 +14,13 @@ const bookingRoutes = require('./routes/booking');
 const app = express();
 
 // Middleware
-app.use(cors());
+app.use(cors({
+    origin: [
+        'http://localhost:5173',
+        'https://event-booker-ten.vercel.app'
+    ],
+    credentials: true
+}));
 app.use(express.json());
 
 // Healthcheck

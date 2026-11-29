@@ -1,39 +1,24 @@
 const Booking = require('../models/Booking');
 const Event = require('../models/Event');
-const OTP = require('../models/OTP');
-const { sendBookingEmail, sendOTPEmail } = require('../utils/email');
+const { sendBookingEmail } = require('../utils/email');
 
-const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
-
-exports.sendBookingOTP = async (req, res) => {
-    try {
-        const otp = generateOTP();
-        await OTP.findOneAndDelete({ email: req.user.email, action: 'event_booking' });
-        await OTP.create({ email: req.user.email, otp, action: 'event_booking' });
-        await sendOTPEmail(req.user.email, otp, 'event_booking');
-        res.json({ message: 'OTP sent successfully' });
-    } catch (error) {
-        res.status(500).json({ message: 'Error sending OTP', error: error.message });
-    }
-};
-
+// POST /api/bookings — user books directly (no OTP needed)
 exports.bookEvent = async (req, res) => {
     try {
-        const { eventId, otp } = req.body;
-
-        // Verify OTP explicitly before proceeding
-        const validOTP = await OTP.findOne({ email: req.user.email, otp, action: 'event_booking' });
-        if (!validOTP) {
-            return res.status(400).json({ message: 'Invalid or expired OTP for booking' });
-        }
+        const { eventId } = req.body;
 
         const event = await Event.findById(eventId);
         if (!event) return res.status(404).json({ message: 'Event not found' });
         if (event.availableSeats <= 0) return res.status(400).json({ message: 'No seats available' });
 
-        const existingBooking = await Booking.findOne({ userId: req.user.id, eventId });
-        if (existingBooking && existingBooking.status !== 'cancelled') {
-            return res.status(400).json({ message: 'Already booked or pending' });
+        // One active booking per user per event
+        const existingBooking = await Booking.findOne({
+            userId: req.user.id,
+            eventId,
+            status: { $in: ['pending', 'confirmed'] }
+        });
+        if (existingBooking) {
+            return res.status(400).json({ message: 'You already have a booking for this event' });
         }
 
         const booking = await Booking.create({
@@ -44,17 +29,16 @@ exports.bookEvent = async (req, res) => {
             amount: event.ticketPrice
         });
 
-        await OTP.deleteOne({ _id: validOTP._id }); // cleanup
-
-        res.status(201).json({ message: 'Booking request submitted', booking });
+        res.status(201).json({ message: 'Booking request submitted! Awaiting admin approval.', booking });
     } catch (error) {
         res.status(500).json({ message: 'Server Error', error: error.message });
     }
 };
 
+// PUT /api/bookings/:id/confirm — admin confirms booking + sends email
 exports.confirmBooking = async (req, res) => {
     try {
-        const { paymentStatus } = req.body; // 'paid' or 'not_paid'
+        const { paymentStatus } = req.body;
         const booking = await Booking.findById(req.params.id).populate('userId').populate('eventId');
         if (!booking) return res.status(404).json({ message: 'Booking not found' });
 
@@ -66,16 +50,20 @@ exports.confirmBooking = async (req, res) => {
         }
 
         booking.status = 'confirmed';
-        if (paymentStatus) {
-            booking.paymentStatus = paymentStatus;
-        }
+        booking.paymentStatus = paymentStatus || 'not_paid';
         await booking.save();
 
+        // Deduct seat only on admin confirmation
         event.availableSeats -= 1;
         await event.save();
 
-        // Send email on admin confirmation
-        await sendBookingEmail(booking.userId.email, booking.userId.name, booking.eventId.title);
+        // Send confirmation email to user
+        try {
+            await sendBookingEmail(booking.userId.email, booking.userId.name, booking.eventId.title);
+        } catch (emailErr) {
+            console.error('Email send failed:', emailErr.message);
+            // Don't fail the whole request if email fails
+        }
 
         res.json({ message: 'Booking confirmed successfully', booking });
     } catch (error) {
@@ -83,6 +71,7 @@ exports.confirmBooking = async (req, res) => {
     }
 };
 
+// GET /api/bookings/my — returns own bookings (all bookings if admin)
 exports.getMyBookings = async (req, res) => {
     try {
         const bookings = req.user.role === 'admin'
@@ -94,6 +83,7 @@ exports.getMyBookings = async (req, res) => {
     }
 };
 
+// DELETE /api/bookings/:id — user cancels or admin rejects
 exports.cancelBooking = async (req, res) => {
     try {
         const booking = await Booking.findById(req.params.id);
@@ -104,11 +94,10 @@ exports.cancelBooking = async (req, res) => {
         if (booking.status === 'cancelled') return res.status(400).json({ message: 'Already cancelled' });
 
         const wasConfirmed = booking.status === 'confirmed';
-
         booking.status = 'cancelled';
         await booking.save();
 
-        // Only restore the seat if it was actually confirmed and deducted
+        // Restore seat only if it was confirmed (seat was deducted)
         if (wasConfirmed) {
             const event = await Event.findById(booking.eventId);
             if (event) {

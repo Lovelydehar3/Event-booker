@@ -10,6 +10,7 @@ const Register = () => {
     const [otp, setOtp] = useState('');
     const [showOTP, setShowOTP] = useState(false);
     const [error, setError] = useState('');
+    const [info, setInfo] = useState('');
     const [loading, setLoading] = useState(false);
 
     const { register, verifyOTP } = useContext(AuthContext);
@@ -19,17 +20,18 @@ const Register = () => {
         e.preventDefault();
         setLoading(true);
         setError('');
+        setInfo('');
         try {
             if (!showOTP) {
                 await register(name, email, password);
                 setShowOTP(true);
-                setError('');
+                setInfo('OTP sent to your email! Please check your inbox and enter the 6-digit code.');
             } else {
                 await verifyOTP(email, otp);
                 navigate('/dashboard');
             }
         } catch (err) {
-            setError(err);
+            setError(typeof err === 'string' ? err : err.message || 'Something went wrong');
         } finally {
             setLoading(false);
         }
@@ -42,7 +44,8 @@ const Register = () => {
                 <p className="text-gray-500">Join Eventora today</p>
             </div>
 
-            {error && <div className="bg-red-50 text-red-600 p-3 rounded-lg mb-6 text-center shadow-inner border border-red-100">{error}</div>}
+            {error && <div className="bg-red-50 text-red-600 p-3 rounded-lg mb-4 text-center shadow-inner border border-red-100">{error}</div>}
+            {info && <div className="bg-green-50 text-green-700 p-3 rounded-lg mb-4 text-center border border-green-200">{info}</div>}
 
             <form onSubmit={handleSubmit} className="space-y-5">
                 {!showOTP ? (
@@ -79,9 +82,6 @@ const Register = () => {
                     </>
                 ) : (
                     <div>
-                        <p className="text-sm text-green-700 bg-green-50 p-3 mb-4 rounded border border-green-200">
-                            An OTP has been sent to your email. Please verify your account.
-                        </p>
                         <label className="block text-sm font-semibold text-gray-700 mb-2">Verification Code (OTP)</label>
                         <input
                             type="text"
@@ -98,7 +98,7 @@ const Register = () => {
                 <button
                     type="submit"
                     disabled={loading}
-                    className="w-full bg-gray-900 text-white font-bold py-3 rounded-lg hover:bg-black focus:ring-4 focus:ring-gray-200 transition shadow-md mt-4"
+                    className="w-full bg-gray-900 text-white font-bold py-3 rounded-lg hover:bg-black focus:ring-4 focus:ring-gray-200 transition shadow-md mt-4 disabled:opacity-70"
                 >
                     {loading ? 'Processing...' : (showOTP ? 'Verify & Complete' : 'Sign Up')}
                 </button>
