@@ -12,7 +12,6 @@ const EventDetail = () => {
     const [loading, setLoading] = useState(true);
     const [bookingLoading, setBookingLoading] = useState(false);
     const [error, setError] = useState('');
-    const [successMsg, setSuccessMsg] = useState('');
     const [alreadyBooked, setAlreadyBooked] = useState(false);
 
     const fetchEvent = async () => {
@@ -56,7 +55,6 @@ const EventDetail = () => {
 
         try {
             await api.post('/bookings', { eventId: event._id });
-            setSuccessMsg('Booking requested! Awaiting admin confirmation.');
             setAlreadyBooked(true);
             // Re-fetch to get accurate seat count from server
             await fetchEvent();
@@ -158,7 +156,6 @@ const EventDetail = () => {
                         </button>
 
                         {error && <p className="text-red-500 mt-4 text-center font-medium bg-red-50 p-2 rounded">{error}</p>}
-                        {successMsg && <p className="text-green-600 mt-4 text-center font-medium bg-green-50 p-2 rounded">{successMsg}</p>}
                     </div>
                 </div>
             </div>
