@@ -403,7 +403,7 @@ CONFIRMED ───────────► CANCELLED (seat restored)
 
 ```bash
 # server
-npm run dev       # nodemon
+npm run dev       # watch mode with Node.js --watch
 npm start         # production start
 npm run seed      # reset and seed the database
 npm test          # syntax check
