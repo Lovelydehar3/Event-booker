@@ -1,168 +1,131 @@
-const User = require('../models/User');
-const OTP = require('../models/OTP');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { sendOTPEmail } = require('../utils/email');
+const User = require('../models/User');
 
-// Generate 6-digit OTP (always string)
-const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
+const normalizeEmail = (email = '') => String(email).trim().toLowerCase();
 
-// Generate JWT Token
-const generateToken = (id, role) => {
-    return jwt.sign({ id, role }, process.env.JWT_SECRET, { expiresIn: '30d' });
+const generateToken = (user) => {
+    return jwt.sign(
+        { id: user._id, role: user.role },
+        process.env.JWT_SECRET,
+        { expiresIn: process.env.JWT_EXPIRE || '7d' }
+    );
 };
 
+const publicUser = (user) => ({
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    isVerified: user.isVerified
+});
 
+const authPayload = (user) => ({
+    ...publicUser(user),
+    token: generateToken(user)
+});
 
-// ================= REGISTER =================
+// POST /api/auth/register
 exports.register = async (req, res) => {
     try {
-        const { name, email, password } = req.body;
+        const { name, email, password } = req.body || {};
+        const cleanName = String(name || '').trim();
+        const cleanEmail = normalizeEmail(email);
 
-        let user = await User.findOne({ email });
-        if (user) {
-            return res.status(400).json({ message: 'User already exists' });
+        if (!cleanName || !cleanEmail || !password) {
+            return res.status(400).json({ message: 'Name, email and password are required.' });
         }
 
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(password, salt);
+        if (String(password).length < 6) {
+            return res.status(400).json({ message: 'Password must be at least 6 characters long.' });
+        }
 
-        user = await User.create({
-            name,
-            email: email.toLowerCase(),
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+            return res.status(400).json({ message: 'Please provide a valid email address.' });
+        }
+
+        const existingUser = await User.findOne({ email: cleanEmail });
+
+        if (existingUser) {
+            if (!existingUser.isVerified) {
+                return res.status(409).json({
+                    message: 'This email is already registered but not verified. Request a new OTP to finish verifying it.',
+                    needsVerification: true,
+                    email: existingUser.email
+                });
+            }
+
+            return res.status(409).json({ message: 'An account with this email already exists. Please log in.' });
+        }
+
+        const hashedPassword = await bcrypt.hash(String(password), 10);
+
+        const user = await User.create({
+            name: cleanName,
+            email: cleanEmail,
             password: hashedPassword,
             role: 'user',
             isVerified: false
         });
 
-        const otp = generateOTP();
-
-        // 🔥 Ensure only one OTP exists
-        await OTP.findOneAndDelete({ email, action: 'account_verification' });
-
-        await OTP.create({
-            email,
-            otp,
-            action: 'account_verification',
-            createdAt: new Date()
-        });
-
-        // Fire-and-forget — don't block registration if email fails
-        sendOTPEmail(email, otp, 'account_verification').catch(err =>
-            console.error('OTP email failed (non-blocking):', err.message)
-        );
-
-        res.status(201).json({
-            message: 'OTP sent to email. Please verify.',
+        return res.status(201).json({
+            message: 'Account created. Request an OTP to verify your email.',
+            needsVerification: true,
             email: user.email
         });
-
     } catch (error) {
-        res.status(500).json({ message: 'Server Error', error: error.message });
+        console.error('Register error:', error);
+        return res.status(500).json({ message: 'Could not create your account. Please try again.' });
     }
 };
 
-
-
-// ================= LOGIN =================
+// POST /api/auth/login
 exports.login = async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const { email, password } = req.body || {};
+        const cleanEmail = normalizeEmail(email);
 
-        const user = await User.findOne({ email: email.toLowerCase() });
+        if (!cleanEmail || !password) {
+            return res.status(400).json({ message: 'Email and password are required.' });
+        }
+
+        const user = await User.findOne({ email: cleanEmail }).select('+password');
+
         if (!user) {
-            return res.status(400).json({ message: 'Invalid credentials' });
+            return res.status(401).json({ message: 'Invalid email or password.' });
         }
 
-        const isMatch = await bcrypt.compare(password, user.password);
-        if (!isMatch) {
-            return res.status(400).json({ message: 'Invalid credentials' });
+        const isPasswordCorrect = await bcrypt.compare(String(password), user.password);
+
+        if (!isPasswordCorrect) {
+            return res.status(401).json({ message: 'Invalid email or password.' });
         }
 
-        // If not verified → send OTP again
-        if (!user.isVerified && user.role !== 'admin') {
-            const otp = generateOTP();
-
-            await OTP.findOneAndDelete({ email: user.email, action: 'account_verification' });
-
-            await OTP.create({
-                email: user.email,
-                otp,
-                action: 'account_verification',
-                createdAt: new Date()
-            });
-
-            // Fire-and-forget — don't block login if email fails
-            sendOTPEmail(user.email, otp, 'account_verification').catch(err =>
-                console.error('OTP email failed (non-blocking):', err.message)
-            );
-
+        if (!user.isVerified) {
             return res.status(403).json({
-                message: 'Account not verified',
+                message: 'Your account is not verified yet. Request a new OTP to verify your email.',
                 needsVerification: true,
                 email: user.email
             });
         }
 
-        res.json({
-            _id: user.id,
-            name: user.name,
-            email: user.email,
-            role: user.role,
-            token: generateToken(user.id, user.role)
-        });
-
+        return res.json(authPayload(user));
     } catch (error) {
-        res.status(500).json({ message: 'Server Error', error: error.message });
+        console.error('Login error:', error);
+        return res.status(500).json({ message: 'Could not log you in. Please try again.' });
     }
 };
 
-
-
-// ================= VERIFY OTP =================
-exports.verifyOTP = async (req, res) => {
-    try {
-        let { email, otp } = req.body;
-
-        otp = otp.toString(); // 🔥 fix type issue
-
-        const validOTP = await OTP.findOne({
-            email,
-            otp,
-            action: 'account_verification'
-        });
-
-        if (!validOTP) {
-            return res.status(400).json({ message: 'Invalid or expired OTP' });
-        }
-
-        // 🔥 Expiry check (5 minutes)
-        const diff = Date.now() - new Date(validOTP.createdAt).getTime();
-        const fiveMinutes = 5 * 60 * 1000;
-
-        if (diff > fiveMinutes) {
-            await OTP.deleteOne({ _id: validOTP._id });
-            return res.status(400).json({ message: 'OTP expired' });
-        }
-
-        const user = await User.findOneAndUpdate(
-            { email },
-            { isVerified: true },
-            { new: true }
-        );
-
-        // Delete OTP after success
-        await OTP.deleteOne({ _id: validOTP._id });
-
-        res.json({
-            _id: user.id,
-            name: user.name,
-            email: user.email,
-            role: user.role,
-            token: generateToken(user.id, user.role)
-        });
-
-    } catch (error) {
-        res.status(500).json({ message: 'Server Error', error: error.message });
-    }
+// POST /api/auth/logout
+exports.logout = async (req, res) => {
+    return res.json({ message: 'Logged out successfully.' });
 };
+
+// GET /api/auth/me
+exports.getMe = async (req, res) => {
+    return res.json(publicUser(req.user));
+};
+
+module.exports.generateToken = generateToken;
+module.exports.publicUser = publicUser;
+module.exports.authPayload = authPayload;

@@ -1,18 +1,27 @@
 {
-  "name": "server",
+  "name": "eventora-server",
   "version": "1.0.0",
-  "description": "",
+  "description": "Eventora MERN event booking API",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",
     "seed": "node seed.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --check index.js"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": [
+    "events",
+    "booking",
+    "otp",
+    "express",
+    "mongodb"
+  ],
+  "author": "Lovelydehar3",
+  "license": "MIT",
   "type": "commonjs",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
