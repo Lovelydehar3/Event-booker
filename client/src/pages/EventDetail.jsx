@@ -1,164 +1,263 @@
-import React, { useState, useEffect, useContext } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import {
+    FaArrowLeft,
+    FaCalendarAlt,
+    FaChair,
+    FaCheckCircle,
+    FaClock,
+    FaMapMarkerAlt,
+    FaMoneyBillWave,
+    FaShieldAlt,
+    FaTicketAlt
+} from 'react-icons/fa';
 import api from '../utils/axios';
-import { AuthContext } from '../context/AuthContext';
-import { FaCalendarAlt, FaMapMarkerAlt, FaChair, FaMoneyBillWave } from 'react-icons/fa';
+import { useAuth } from '../context/AuthContext';
+import { formatCurrency, formatDate, formatDateTime, getErrorMessage } from '../utils/helpers';
+import BookingModal from '../components/BookingModal';
 
 const EventDetail = () => {
     const { id } = useParams();
     const navigate = useNavigate();
-    const { user } = useContext(AuthContext);
-    const [event, setEvent] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const [bookingLoading, setBookingLoading] = useState(false);
-    const [error, setError] = useState('');
-    const [alreadyBooked, setAlreadyBooked] = useState(false);
+    const location = useLocation();
+    const { user } = useAuth();
 
-    const fetchEvent = async () => {
+    const [event, setEvent] = useState(null);
+    const [activeBooking, setActiveBooking] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [bookingOpen, setBookingOpen] = useState(false);
+
+    const loadEvent = useCallback(async (showLoader = true) => {
+        if (showLoader) setLoading(true);
+        setError('');
+
         try {
             const { data } = await api.get(`/events/${id}`);
             setEvent(data);
-        } catch (err) {
-            setError('Failed to load event details.');
+        } catch (requestError) {
+            setError(getErrorMessage(requestError, 'Could not load this event.'));
         } finally {
-            setLoading(false);
+            if (showLoader) setLoading(false);
         }
-    };
-
-    const checkExistingBooking = async () => {
-        if (!user) return;
-        try {
-            const { data } = await api.get('/bookings/my');
-            const existing = data.find(
-                (b) => b.eventId?._id === id && (b.status === 'pending' || b.status === 'confirmed')
-            );
-            if (existing) setAlreadyBooked(true);
-        } catch (_) {}
-    };
-
-    useEffect(() => {
-        fetchEvent();
     }, [id]);
 
     useEffect(() => {
-        checkExistingBooking();
+        loadEvent();
+    }, [loadEvent]);
+
+    useEffect(() => {
+        let isCurrent = true;
+
+        if (!user) {
+            setActiveBooking(null);
+            return undefined;
+        }
+
+        api.get('/bookings/my')
+            .then(({ data }) => {
+                if (!isCurrent) return;
+
+                const booking = Array.isArray(data)
+                    ? data.find(
+                        (item) =>
+                            String(item.eventId?._id || item.eventId) === String(id) &&
+                            ['pending', 'confirmed'].includes(item.status)
+                    )
+                    : null;
+
+                setActiveBooking(booking || null);
+            })
+            .catch(() => {
+                if (isCurrent) setActiveBooking(null);
+            });
+
+        return () => {
+            isCurrent = false;
+        };
     }, [user, id]);
 
-    const handleBooking = async () => {
+    const handleBookNow = () => {
         if (!user) {
-            navigate('/login');
+            navigate('/login', { state: { from: location.pathname } });
             return;
         }
-        setBookingLoading(true);
-        setError('');
-        setSuccessMsg('');
 
-        try {
-            await api.post('/bookings', { eventId: event._id });
-            setAlreadyBooked(true);
-            // Re-fetch to get accurate seat count from server
-            await fetchEvent();
-        } catch (err) {
-            setError(err.response?.data?.message || 'Booking failed');
-        } finally {
-            setBookingLoading(false);
-        }
+        setBookingOpen(true);
     };
 
-    if (loading) return <div className="text-center py-20 text-xl font-semibold">Loading...</div>;
-    if (error && !event) return <div className="text-center py-20 text-xl text-red-500">{error || 'Event not found'}</div>;
+    const handleBooked = (booking) => {
+        setActiveBooking(booking);
+        loadEvent(false);
+    };
 
-    const isSoldOut = event.availableSeats <= 0;
+    if (loading) {
+        return (
+            <div className="mx-auto max-w-5xl">
+                <div className="h-80 animate-pulse rounded-3xl bg-gray-100" />
+                <div className="mt-6 h-10 w-2/3 animate-pulse rounded-lg bg-gray-100" />
+                <div className="mt-4 h-32 animate-pulse rounded-2xl bg-gray-100" />
+            </div>
+        );
+    }
+
+    if (error || !event) {
+        return (
+            <div className="mx-auto max-w-xl rounded-2xl border border-red-200 bg-white p-10 text-center shadow-sm">
+                <h1 className="mb-3 text-2xl font-black text-gray-900">Event unavailable</h1>
+                <p className="mb-6 text-gray-500">{error || 'This event could not be found.'}</p>
+                <Link
+                    to="/events"
+                    className="inline-flex items-center gap-2 rounded-xl bg-gray-900 px-5 py-3 text-sm font-bold text-white"
+                >
+                    <FaArrowLeft />
+                    Back to events
+                </Link>
+            </div>
+        );
+    }
+
+    const soldOut = Number(event.availableSeats) <= 0;
+    const isActive = Boolean(activeBooking);
 
     return (
-        <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden mt-8">
-            {event.image ? (
-                <img src={event.image} alt={event.title} className="w-full h-80 object-cover" />
-            ) : (
-                <div className="w-full h-64 bg-gray-900 flex items-center justify-center text-white/50 text-6xl font-black uppercase tracking-widest">
-                    {event.category}
-                </div>
-            )}
+        <div className="mx-auto max-w-6xl">
+            <Link
+                to="/events"
+                className="mb-5 inline-flex items-center gap-2 text-sm font-bold text-gray-500 transition hover:text-gray-900"
+            >
+                <FaArrowLeft />
+                Back to all events
+            </Link>
 
-            <div className="p-8 md:p-12">
-                <div className="flex flex-col md:flex-row justify-between items-start mb-8 gap-6">
-                    <div>
-                        <div className="inline-block bg-gray-200 text-gray-800 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wide mb-3">
+            <article className="overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-xl">
+                <div className="relative h-72 bg-gray-900 sm:h-96">
+                    {event.image ? (
+                        <img src={event.image} alt={event.title} className="h-full w-full object-cover" />
+                    ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-gray-800 to-gray-950 text-4xl font-black uppercase tracking-[0.3em] text-white/30">
                             {event.category}
                         </div>
-                        <h1 className="text-4xl font-extrabold text-gray-900 mb-4">{event.title}</h1>
-                        <p className="text-gray-600 text-lg leading-relaxed mb-6">{event.description}</p>
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+                    <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-10">
+                        <span className="mb-3 inline-block rounded-full bg-white/20 px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] backdrop-blur">
+                            {event.category}
+                        </span>
+                        <h1 className="max-w-3xl text-3xl font-black leading-tight tracking-tight sm:text-5xl">
+                            {event.title}
+                        </h1>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-10 p-6 sm:p-10 lg:grid-cols-[1fr_340px]">
+                    <div>
+                        <h2 className="mb-4 text-xl font-extrabold text-gray-900">About this event</h2>
+                        <p className="whitespace-pre-line text-base leading-relaxed text-gray-600">{event.description}</p>
+
+                        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div className="rounded-2xl border border-gray-100 bg-gray-50 p-5">
+                                <FaCalendarAlt className="mb-3 text-gray-400" />
+                                <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">Date</p>
+                                <p className="mt-1 font-bold text-gray-900">{formatDate(event.date)}</p>
+                            </div>
+                            <div className="rounded-2xl border border-gray-100 bg-gray-50 p-5">
+                                <FaMapMarkerAlt className="mb-3 text-gray-400" />
+                                <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">Venue</p>
+                                <p className="mt-1 font-bold text-gray-900">{event.location}</p>
+                            </div>
+                            <div className="rounded-2xl border border-gray-100 bg-gray-50 p-5">
+                                <FaChair className="mb-3 text-gray-400" />
+                                <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">Availability</p>
+                                <p className={`mt-1 font-bold ${soldOut ? 'text-red-600' : 'text-gray-900'}`}>
+                                    {event.availableSeats} of {event.totalSeats} seats left
+                                </p>
+                            </div>
+                            <div className="rounded-2xl border border-gray-100 bg-gray-50 p-5">
+                                <FaMoneyBillWave className="mb-3 text-gray-400" />
+                                <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">Ticket price</p>
+                                <p className="mt-1 font-bold text-gray-900">{formatCurrency(event.ticketPrice)}</p>
+                            </div>
+                        </div>
                     </div>
 
-                    <div className="bg-gray-50 p-6 rounded-xl border border-gray-100 min-w-[300px] w-full md:w-auto shrink-0 shadow-sm">
-                        <h3 className="text-xl font-bold text-gray-800 mb-6">Booking Details</h3>
-
-                        <div className="space-y-4 mb-8">
-                            <div className="flex items-center gap-4 text-gray-600">
-                                <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-900 shrink-0">
-                                    <FaMoneyBillWave />
-                                </div>
-                                <div>
-                                    <p className="text-sm font-semibold text-gray-400 uppercase">Ticket Price</p>
-                                    <p className="font-bold text-gray-800 text-lg">{event.ticketPrice === 0 ? <span className="text-green-500">Free</span> : `₹${event.ticketPrice}`}</p>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-4 text-gray-600">
-                                <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-900 shrink-0">
-                                    <FaChair />
-                                </div>
-                                <div>
-                                    <p className="text-sm font-semibold text-gray-400 uppercase">Availability</p>
-                                    <p className="font-bold text-gray-800">
-                                        <span className={event.availableSeats < 10 ? 'text-orange-500' : ''}>{event.availableSeats}</span> / {event.totalSeats}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-4 text-gray-600">
-                                <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-900 shrink-0">
-                                    <FaCalendarAlt />
-                                </div>
-                                <div>
-                                    <p className="text-sm font-semibold text-gray-400 uppercase">Date</p>
-                                    <p className="font-bold text-gray-800">{new Date(event.date).toLocaleDateString()}</p>
-                                </div>
-                            </div>
-
-                            <div className="flex items-center gap-4 text-gray-600">
-                                <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-900 shrink-0">
-                                    <FaMapMarkerAlt />
-                                </div>
-                                <div>
-                                    <p className="text-sm font-semibold text-gray-400 uppercase">Location</p>
-                                    <p className="font-bold text-gray-800">{event.location}</p>
-                                </div>
+                    <aside className="h-fit rounded-2xl border border-gray-100 bg-gray-50 p-6 shadow-sm">
+                        <div className="mb-5 flex items-center gap-3">
+                            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gray-900 text-white">
+                                <FaTicketAlt />
+                            </span>
+                            <div>
+                                <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">Booking</p>
+                                <h2 className="text-xl font-extrabold text-gray-900">{formatCurrency(event.ticketPrice)}</h2>
                             </div>
                         </div>
 
+                        <div className="mb-5 space-y-3 border-y border-gray-200 py-5 text-sm">
+                            <p className="flex justify-between gap-4">
+                                <span className="text-gray-500">Seats available</span>
+                                <span className="font-bold text-gray-900">{event.availableSeats}</span>
+                            </p>
+                            <p className="flex justify-between gap-4">
+                                <span className="text-gray-500">Booking status</span>
+                                <span className="font-bold text-gray-900">OTP verified</span>
+                            </p>
+                            <p className="flex justify-between gap-4">
+                                <span className="text-gray-500">Approval</span>
+                                <span className="font-bold text-gray-900">Admin review</span>
+                            </p>
+                        </div>
+
+                        {activeBooking && (
+                            <div
+                                className={`mb-4 rounded-xl border p-4 text-sm ${activeBooking.status === 'confirmed'
+                                        ? 'border-green-200 bg-green-50 text-green-800'
+                                        : 'border-amber-200 bg-amber-50 text-amber-800'
+                                    }`}
+                            >
+                                <p className="flex items-center gap-2 font-bold">
+                                    {activeBooking.status === 'confirmed' ? <FaCheckCircle /> : <FaClock />}
+                                    {activeBooking.status === 'confirmed'
+                                        ? 'Your booking is confirmed'
+                                        : 'Your booking is awaiting approval'}
+                                </p>
+                                <p className="mt-1 text-xs opacity-80">
+                                    Requested {formatDateTime(activeBooking.bookedAt || activeBooking.createdAt)}
+                                </p>
+                            </div>
+                        )}
+
                         <button
-                            onClick={handleBooking}
-                            disabled={isSoldOut || bookingLoading || alreadyBooked}
-                            className={`w-full py-4 px-6 rounded-xl font-bold text-lg transition shadow-lg ${
-                                isSoldOut || alreadyBooked
-                                    ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                                    : 'bg-gray-900 hover:bg-black text-white hover:shadow-xl hover:-translate-y-1'
-                            }`}
+                            type="button"
+                            onClick={handleBookNow}
+                            disabled={soldOut || isActive}
+                            className="w-full rounded-xl bg-gray-900 px-5 py-4 text-sm font-black text-white shadow-md transition hover:bg-black disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-500"
                         >
-                            {bookingLoading
-                                ? 'Processing...'
-                                : alreadyBooked
-                                    ? 'Request Sent'
-                                    : isSoldOut
-                                        ? 'Sold Out'
-                                        : 'Confirm Registration'}
+                            {isActive
+                                ? activeBooking.status === 'confirmed'
+                                    ? 'Already booked'
+                                    : 'Awaiting admin approval'
+                                : soldOut
+                                    ? 'Sold out'
+                                    : user
+                                        ? 'Book this event'
+                                        : 'Log in to book'}
                         </button>
 
-                        {error && <p className="text-red-500 mt-4 text-center font-medium bg-red-50 p-2 rounded">{error}</p>}
-                    </div>
+                        <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-gray-500">
+                            <FaShieldAlt className="mt-0.5 shrink-0" />
+                            A 6-digit OTP is emailed to you before the booking is created. Seats are updated after
+                            admin confirmation.
+                        </p>
+                    </aside>
                 </div>
-            </div>
+            </article>
+
+            <BookingModal
+                open={bookingOpen}
+                event={event}
+                onClose={() => setBookingOpen(false)}
+                onBooked={handleBooked}
+            />
         </div>
     );
 };

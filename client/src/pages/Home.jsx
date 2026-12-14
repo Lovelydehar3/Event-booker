@@ -1,149 +1,207 @@
-import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+    FaArrowRight,
+    FaCalendarAlt,
+    FaRegClock,
+    FaSearch,
+    FaShieldAlt,
+    FaTicketAlt
+} from 'react-icons/fa';
 import api from '../utils/axios';
-import { FaCalendarAlt, FaMapMarkerAlt, FaSearch, FaRegClock, FaTicketAlt, FaShieldAlt } from 'react-icons/fa';
+import EventCard from '../components/EventCard';
+
+const features = [
+    {
+        icon: <FaRegClock />,
+        title: 'Fast booking',
+        description: 'Submit booking requests in minutes with email OTP verification built in.'
+    },
+    {
+        icon: <FaTicketAlt />,
+        title: 'Seamless access',
+        description: 'Track every booking, pending request and confirmation from one dashboard.'
+    },
+    {
+        icon: <FaShieldAlt />,
+        title: 'Secure by design',
+        description: 'JWT authentication, hashed OTP codes and role-based admin controls.'
+    }
+];
 
 const Home = () => {
+    const navigate = useNavigate();
     const [events, setEvents] = useState([]);
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
 
     useEffect(() => {
-        const timeoutId = setTimeout(() => {
-            fetchEvents();
-        }, 400); // 400ms debounce
-        return () => clearTimeout(timeoutId);
-    }, [search]);
+        let isCurrent = true;
 
-    const fetchEvents = async () => {
-        try {
-            const { data } = await api.get(`/events?search=${search}`);
-            setEvents(data);
-        } catch (error) {
-            console.error('Error fetching events:', error);
-        } finally {
-            setLoading(false);
-        }
+        api.get('/events')
+            .then(({ data }) => {
+                if (isCurrent) setEvents(Array.isArray(data) ? data.slice(0, 6) : []);
+            })
+            .catch(() => {
+                if (isCurrent) setError('Could not load events right now. Please refresh the page.');
+            })
+            .finally(() => {
+                if (isCurrent) setLoading(false);
+            });
+
+        return () => {
+            isCurrent = false;
+        };
+    }, []);
+
+    const handleSearch = (event) => {
+        event.preventDefault();
+        const query = search.trim();
+        navigate(query ? `/events?search=${encodeURIComponent(query)}` : '/events');
     };
 
     return (
-        <div className="flex flex-col min-h-screen">
-            {/* Hero Section */}
-            <div className="relative bg-black text-white rounded-3xl overflow-hidden mb-12 shadow-2xl">
-                <div className="absolute inset-0 opacity-40 bg-[url('https://images.unsplash.com/photo-1459749411175-04bf5292ceea?q=80&w=3000&auto=format&fit=crop')] bg-cover bg-center"></div>
-                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-transparent"></div>
-                <div className="relative p-10 md:p-20 text-center flex flex-col items-center z-10">
-                    <span className="bg-white/20 text-white backdrop-blur-md px-4 py-1.5 rounded-full text-xs font-bold tracking-widest uppercase mb-6 border border-white/20">Welcome to Eventora</span>
-                    <h1 className="text-5xl md:text-7xl font-black mb-6 leading-tight tracking-tight drop-shadow-lg">
-                        Find Your Next <br /><span className="text-transparent bg-clip-text bg-gradient-to-r from-gray-200 to-gray-500">Unforgettable</span> Experience
+        <div>
+            <section className="relative overflow-hidden rounded-3xl bg-gray-950 text-white shadow-2xl">
+                <div
+                    className="absolute inset-0 bg-cover bg-center opacity-40"
+                    style={{
+                        backgroundImage:
+                            "url('https://images.unsplash.com/photo-1459749411175-04bf5292ceea?q=80&w=3000&auto=format&fit=crop')"
+                    }}
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/70 to-transparent" />
+
+                <div className="relative z-10 px-6 py-20 text-center sm:px-12 md:py-28">
+                    <span className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-[10px] font-black uppercase tracking-[0.2em] backdrop-blur">
+                        <FaTicketAlt />
+                        Welcome to Eventora
+                    </span>
+
+                    <h1 className="mx-auto mb-6 max-w-4xl text-4xl font-black leading-[1.05] tracking-tight sm:text-6xl md:text-7xl">
+                        Find your next
+                        <span className="block bg-gradient-to-r from-gray-100 to-gray-400 bg-clip-text text-transparent">
+                            unforgettable experience
+                        </span>
                     </h1>
-                    <p className="text-gray-300 text-lg md:text-xl mb-10 max-w-2xl mx-auto font-light leading-relaxed">
-                        Discover the best tech conferences, late-night music festivals, and hands-on workshops happening directly in your area. Secure your spot today.
+
+                    <p className="mx-auto mb-10 max-w-2xl text-base font-light leading-relaxed text-gray-300 sm:text-lg">
+                        Discover tech conferences, music festivals, business summits and workshops. Verify with OTP and
+                        secure your spot.
                     </p>
 
-                    <div className="w-full max-w-2xl mx-auto relative flex items-center shadow-2xl group">
-                        <FaSearch className="absolute left-6 text-gray-500 text-xl group-focus-within:text-black transition-colors" />
-                        <input
-                            type="text"
-                            placeholder="Search events by title..."
-                            className="w-full pl-16 pr-6 py-5 rounded-full text-lg text-black bg-white/95 backdrop-blur-sm border-2 border-transparent focus:border-gray-500 focus:outline-none transition-all placeholder-gray-400 font-medium"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                        />
-                    </div>
-                </div>
-            </div>
-
-            {/* Why Choose Us / Features row */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16 px-4">
-                <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center text-center hover:-translate-y-1 transition duration-300">
-                    <div className="w-16 h-16 bg-gray-900 text-white rounded-2xl flex items-center justify-center text-2xl mb-6 shadow-md shadow-gray-200/50">
-                        <FaRegClock />
-                    </div>
-                    <h3 className="text-xl font-bold text-gray-900 mb-3">Fast Booking</h3>
-                    <p className="text-gray-500 text-sm leading-relaxed">Secure your tickets instantly with our fast streamlined booking infrastructure built for speed.</p>
-                </div>
-                <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center text-center hover:-translate-y-1 transition duration-300">
-                    <div className="w-16 h-16 bg-gray-900 text-white rounded-2xl flex items-center justify-center text-2xl mb-6 shadow-md shadow-gray-200/50">
-                        <FaTicketAlt />
-                    </div>
-                    <h3 className="text-xl font-bold text-gray-900 mb-3">Seamless Access</h3>
-                    <p className="text-gray-500 text-sm leading-relaxed">Download tickets instantly or manage them right from your personal dashboard with easily.</p>
-                </div>
-                <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center text-center hover:-translate-y-1 transition duration-300">
-                    <div className="w-16 h-16 bg-gray-900 text-white rounded-2xl flex items-center justify-center text-2xl mb-6 shadow-md shadow-gray-200/50">
-                        <FaShieldAlt />
-                    </div>
-                    <h3 className="text-xl font-bold text-gray-900 mb-3">Secure Platform</h3>
-                    <p className="text-gray-500 text-sm leading-relaxed">All transactions and registrations are bounded by cutting-edge security and 2FA OTP tech.</p>
-                </div>
-            </div>
-
-            <div className="flex items-center justify-between mb-8 px-2 border-b border-gray-200 pb-4">
-                <h2 className="text-3xl font-extrabold text-gray-900">Upcoming Events</h2>
-                <div className="text-gray-500 font-medium">{events.length} results found</div>
-            </div>
-
-            {loading ? (
-                <div className="text-center py-20 text-xl font-semibold text-gray-600">Loading events...</div>
-            ) : events.length === 0 ? (
-                <div className="text-center py-20 text-xl text-gray-500">No events found matching your search.</div>
-            ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                    {events.map(event => (
-                        <div key={event._id} className="bg-white rounded-xl overflow-hidden shadow-md hover:shadow-xl transition flex flex-col">
-                            <div className="h-48 bg-gray-200 overflow-hidden relative">
-                                {event.image ? (
-                                    <img src={event.image} alt={event.title} className="w-full h-full object-cover" />
-                                ) : (
-                                    <div className="w-full h-full flex items-center justify-center bg-gray-200 text-gray-600 font-bold text-2xl">
-                                        {event.category || 'Event'}
-                                    </div>
-                                )}
-                                <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full text-sm font-bold shadow-sm">
-                                    {event.ticketPrice === 0 ? <span className="text-green-600">FREE</span> : <span className="text-gray-900">₹{event.ticketPrice}</span>}
-                                </div>
-                            </div>
-                            <div className="p-6 flex-grow flex flex-col">
-                                <div className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">{event.category}</div>
-                                <h2 className="text-xl font-bold text-gray-800 mb-3">{event.title}</h2>
-                                <div className="flex flex-col gap-2 mb-4 text-gray-600 text-sm">
-                                    <div className="flex items-center gap-2">
-                                        <FaCalendarAlt className="text-gray-400" />
-                                        <span>{new Date(event.date).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <FaMapMarkerAlt className="text-gray-400" />
-                                        <span>{event.location}</span>
-                                    </div>
-                                </div>
-                                <div className="mt-auto">
-                                    <div className="w-full bg-gray-200 rounded-full h-2 mb-2">
-                                        <div className="bg-gray-700 h-2 rounded-full" style={{ width: `${(event.availableSeats / event.totalSeats) * 100}%` }}></div>
-                                    </div>
-                                    <p className="text-xs text-gray-500 mb-4">{event.availableSeats} of {event.totalSeats} seats remaining</p>
-                                    <Link to={`/events/${event._id}`} className="block w-full text-center bg-gray-100 hover:bg-gray-200 text-gray-900 font-semibold py-2 rounded-lg transition">
-                                        View Details
-                                    </Link>
-                                </div>
-                            </div>
+                    <form onSubmit={handleSearch} className="mx-auto flex max-w-2xl items-center gap-3">
+                        <div className="relative flex-1">
+                            <FaSearch className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-gray-400" />
+                            <input
+                                type="search"
+                                value={search}
+                                onChange={(changeEvent) => setSearch(changeEvent.target.value)}
+                                placeholder="Search events by title, venue or theme..."
+                                aria-label="Search events"
+                                className="w-full rounded-full border-2 border-transparent bg-white py-4 pl-12 pr-5 text-base font-medium text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-gray-500 sm:py-5"
+                            />
                         </div>
-                    ))}
+                        <button
+                            type="submit"
+                            className="flex h-[54px] w-[54px] shrink-0 items-center justify-center rounded-full bg-white text-gray-900 transition hover:bg-gray-100 sm:h-[62px] sm:w-[62px]"
+                            aria-label="Search"
+                        >
+                            <FaArrowRight />
+                        </button>
+                    </form>
                 </div>
-            )}
+            </section>
 
-            {/* Footer Section */}
-            <footer className="mt-auto pt-16 pb-8 border-t border-gray-200 text-center">
-                <div className="flex justify-center items-center gap-2 mb-4">
-                    <FaTicketAlt className="text-gray-800 text-2xl" />
-                    <span className="text-xl font-bold text-gray-900">Eventora</span>
+            <section className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
+                {features.map((feature) => (
+                    <div
+                        key={feature.title}
+                        className="rounded-2xl border border-gray-100 bg-white p-6 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md"
+                    >
+                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-gray-900 text-lg text-white">
+                            {feature.icon}
+                        </div>
+                        <h2 className="mb-2 text-lg font-extrabold text-gray-900">{feature.title}</h2>
+                        <p className="text-sm leading-relaxed text-gray-500">{feature.description}</p>
+                    </div>
+                ))}
+            </section>
+
+            <section className="mt-16">
+                <div className="mb-6 flex flex-col justify-between gap-3 border-b border-gray-200 pb-4 sm:flex-row sm:items-end">
+                    <div>
+                        <p className="mb-1 text-xs font-black uppercase tracking-[0.18em] text-gray-400">Handpicked for you</p>
+                        <h2 className="text-3xl font-black tracking-tight text-gray-900">Upcoming events</h2>
+                    </div>
+                    <Link
+                        to="/events"
+                        className="inline-flex items-center gap-2 text-sm font-bold text-gray-700 transition hover:text-black"
+                    >
+                        Browse all events
+                        <FaArrowRight className="text-xs" />
+                    </Link>
                 </div>
-                <p className="text-gray-500 text-sm mb-6 max-w-md mx-auto">
-                    The simplest, most dynamic way to manage, discover, and host world-class events in your local city. Let's make memories together.
+
+                {error && (
+                    <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+                        {error}
+                    </div>
+                )}
+
+                {loading ? (
+                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                        {[1, 2, 3].map((item) => (
+                            <div key={item} className="h-96 animate-pulse rounded-2xl bg-gray-100" />
+                        ))}
+                    </div>
+                ) : events.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-14 text-center">
+                        <FaCalendarAlt className="mx-auto mb-4 text-3xl text-gray-300" />
+                        <p className="text-lg font-semibold text-gray-600">No events have been published yet.</p>
+                        <p className="mt-1 text-sm text-gray-400">Please check back soon.</p>
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                        {events.map((event) => (
+                            <EventCard key={event._id} event={event} />
+                        ))}
+                    </div>
+                )}
+            </section>
+
+            <section className="mt-16 rounded-3xl bg-gray-900 px-6 py-12 text-center text-white sm:px-12">
+                <p className="mb-2 text-xs font-black uppercase tracking-[0.2em] text-gray-400">Verified bookings</p>
+                <h2 className="mx-auto mb-4 max-w-2xl text-3xl font-black tracking-tight sm:text-4xl">
+                    One email OTP protects every booking request
+                </h2>
+                <p className="mx-auto mb-8 max-w-2xl text-sm leading-relaxed text-gray-300 sm:text-base">
+                    Request an OTP, verify your email, and your booking is created only after the code is validated. Admins
+                    then confirm your seat and send a final confirmation email.
                 </p>
-                <div className="text-xs text-gray-400 font-medium uppercase tracking-wider">
-                    &copy; {new Date().getFullYear()} Eventora Platform. All rights reserved.
+                <Link
+                    to="/events"
+                    className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-black text-gray-900 transition hover:bg-gray-100"
+                >
+                    Find an event
+                    <FaArrowRight />
+                </Link>
+            </section>
+
+            <footer className="mt-16 border-t border-gray-200 py-10 text-center">
+                <div className="mb-3 flex items-center justify-center gap-2">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-900 text-sm text-white">
+                        <FaTicketAlt />
+                    </span>
+                    <span className="text-lg font-black text-gray-900">Eventora</span>
                 </div>
+                <p className="mx-auto max-w-md text-sm leading-relaxed text-gray-500">
+                    A simple, secure way to discover and manage world-class events.
+                </p>
+                <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.18em] text-gray-400">
+                    &copy; {new Date().getFullYear()} Eventora. All rights reserved.
+                </p>
             </footer>
         </div>
     );
