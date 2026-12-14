@@ -1,6 +1,6 @@
 const nodemailer = require('nodemailer');
 
-const BREVO_SEND_URL = 'https://api.brevo.com/v3/email/send';
+const BREVO_SEND_URL = 'https://api.brevo.com/v3/smtp/email';
 const SEND_TIMEOUT_MS = 15 * 1000;
 
 let transporter = null;
@@ -24,7 +24,7 @@ const parseSender = (from = '') => {
 };
 
 const parseRecipient = (to = '') => {
-    return { name: '', email: String(to || '').trim() };
+    return { email: String(to || '').trim() };
 };
 
 const getBrevoSender = () => {
@@ -39,8 +39,8 @@ const sendEmailViaBrevo = async ({ to, subject, html, text }) => {
     const payload = {
         sender: getBrevoSender(),
         subject,
-        html,
-        text,
+        htmlContent: html,
+        textContent: text,
         to: [parseRecipient(to)]
     };
 
@@ -50,7 +50,7 @@ const sendEmailViaBrevo = async ({ to, subject, html, text }) => {
         response = await fetch(BREVO_SEND_URL, {
             method: 'POST',
             headers: {
-                'apikey': process.env.BREVO_API_KEY,
+                'api-key': process.env.BREVO_API_KEY,
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify(payload),
@@ -67,7 +67,7 @@ const sendEmailViaBrevo = async ({ to, subject, html, text }) => {
     }
 
     try {
-        return await response.json();
+        return JSON.parse(responseBody);
     } catch (error) {
         // Brevo always returns JSON on success; tolerate a proxy that returns an empty body.
         return {};
