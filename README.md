@@ -238,13 +238,6 @@ cd server
 npm run seed
 ```
 
-Demo accounts:
-
-| Role | Email | Password |
-|---|---|---|
-| Admin | `admin@eventora.com` | `password123` |
-| User | `user@eventora.com` | `password123` |
-
 ### 4. Run locally
 
 ```bash
