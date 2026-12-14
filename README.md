@@ -10,155 +10,174 @@
 [![Node.js](https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![TailwindCSS](https://img.shields.io/badge/TailwindCSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 
-**A production-ready Event Management & Ticket Booking System with OTP Verification, Role-Based Access Control, and Admin Analytics Dashboard.**
+**A production-ready event management and ticket booking system with email OTP verification, role-based access control, and an admin approval flow.**
 
 </div>
 
 ---
 
-## 📌 Table of Contents
+## 📌 Overview
 
-- [Overview](#-overview)
-- [Features](#-features)
-- [System Flow](#-system-flow)
-- [Tech Stack](#-tech-stack)
-- [Project Structure](#-project-structure)
-- [Getting Started](#-getting-started)
-- [Environment Variables](#-environment-variables)
-- [API Endpoints](#-api-endpoints)
-- [Screenshots](#-screenshots)
-- [License](#-license)
+Eventora lets people discover events, verify their email with a one-time password, submit booking requests, and track approvals from a personal dashboard. Admins create events, review OTP-verified booking requests, confirm seats, and trigger automatic confirmation emails.
 
----
+The project follows a clean layered architecture:
 
-## 🌟 Overview
-
-**Eventora** is a full-stack MERN application that allows users to browse events, request ticket bookings using secure **email OTP verification**, and track their booking status. Admins get a powerful dashboard to create events, manage bookings, confirm payments, and monitor platform analytics.
-
-> Built to demonstrate real-world patterns: JWT auth, OTP flow, role-based access, booking state machine, and admin analytics.
+- **React + Vite + Tailwind CSS** frontend
+- **Node.js + Express** REST API
+- **MongoDB + Mongoose** data layer
+- **JWT** authentication and **bcryptjs** password/OTP hashing
+- **Nodemailer** transactional email delivery
 
 ---
 
 ## ✨ Features
 
-### 👤 User Features
-- Browse and search all available events
-- Request a ticket booking with seat selection
-- **Secure OTP verification** via email before booking is submitted
-- Personal dashboard to track booking status (Pending / Confirmed / Rejected)
-- View booking history and event details
+### User
+- Browse, search, and filter events by category
+- Open event details with live seat availability
+- Request a booking and verify it with an emailed 6-digit OTP
+- Personal dashboard with pending, confirmed, and cancelled bookings
+- Cancel active booking requests
+- Re-book after a cancellation
 
-### 🛡️ Admin Features
-- Create, edit, and delete events with images
-- View all incoming booking requests
-- **Confirm or reject** bookings (approval workflow)
-- Auto-send confirmation email on approval
-- Analytics dashboard — Revenue, Confirmed Bookings, Pending Requests
-- Manage seats count dynamically on confirmation
+### Admin
+- Create, edit, and delete events
+- Track total seats and available seats
+- Review every OTP-verified booking request
+- Confirm a booking as paid or unpaid
+- Automatically deduct one seat and email the user on confirmation
+- Reject pending requests or cancel confirmed bookings (seat restored)
+- Dashboard stats for revenue, paid clients, and pending requests
 
-### 🔐 Auth & Security
-- JWT-based authentication with HTTP-only cookies
-- Role-based access control (`user` / `admin`)
-- bcryptjs password hashing
-- OTP expiry and single-use validation
+### Security
+- JWT bearer-token authentication
+- Role-based middleware (`user` / `admin`)
+- bcrypt-hashed passwords and OTP codes
+- Single-use OTPs that expire after 5 minutes and lock after repeated failures
+- Short-lived booking verification token (15 minutes) bound to the user and event
+- Atomic admin confirmation and seat update guards
+- Configurable CORS allow-list
 
 ---
 
-## 🔄 System Flow
+## 🔄 System Flows
 
 ### OTP Flow
-```
+```text
 User ──► Request OTP ──► Verify User ──► Generate OTP ──► Send OTP Email ──► Process Complete
 ```
 
+1. The user registers or tries to log in with an unverified email.
+2. The client calls `POST /api/otp/request`.
+3. The API verifies the account, generates a secure 6-digit OTP, hashes it, stores it with a 5-minute expiry, and emails it.
+4. `POST /api/otp/verify` validates the code, marks the account as verified, and returns a JWT.
+
 ### Booking Flow
-```
+```text
 User ──► Submit Booking ──► Validate OTP ──► Create Booking ──► Process Complete
 ```
 
+1. A logged-in user clicks **Book this event**.
+2. The client requests a booking OTP with `purpose=event_booking` and an `eventId`.
+3. The server validates the user, event, available seats, and duplicate bookings, then emails the OTP.
+4. OTP verification returns a short-lived `bookingToken`.
+5. The client creates the booking with that token. The booking is stored as `pending` with `otpVerified: true`.
+
 ### Admin Flow
-```
+```text
 Admin ──► Confirm Booking ──► Update Seats ──► Send Confirmation Email ──► Process Complete
 ```
 
-> The full flowchart with all three flows (OTPFLOW, BOOKINGFLOW, ADMINFLOW) is shown below:
+1. An admin confirms a pending booking from the admin panel.
+2. The booking is atomically claimed so it cannot be confirmed twice.
+3. One available seat is deducted atomically.
+4. A confirmation email is sent to the user with the event date, venue, and booking ID.
 
-<img src="Flowchart.png" alt="Eventora System Flowchart — OTP Flow, Booking Flow, Admin Flow" width="100%" />
+> The visual architecture reference is available in [`Flowchart.png`](./Flowchart.png).
 
 ---
 
 ## 🛠️ Tech Stack
 
 | Layer | Technology |
-|-------|-----------|
-| **Frontend** | React 18, Vite, Tailwind CSS |
-| **Backend** | Node.js, Express.js |
-| **Database** | MongoDB, Mongoose |
-| **Auth** | JWT, bcryptjs |
-| **Email** | Nodemailer (OTP + Confirmation emails) |
-| **State Management** | React Context / useState |
-| **Routing** | React Router v6 |
+|---|---|
+| Frontend | React 18, Vite, Tailwind CSS, React Router v6 |
+| Backend | Node.js, Express 5 |
+| Database | MongoDB, Mongoose |
+| Auth | JWT, bcryptjs |
+| Email | Nodemailer |
+| State | React Context + local state |
+| Deployment | Vercel (client), Render (API) |
 
 ---
 
 ## 📁 Project Structure
 
-```
+```text
 EventStack/
-├── client/                          # React Frontend (Vite)
+├── client/                          # React frontend (Vite)
 │   ├── public/
+│   │   └── favicon.svg
 │   ├── src/
-│   │   ├── components/              # Reusable UI components
+│   │   ├── components/
 │   │   │   ├── Navbar.jsx
 │   │   │   ├── EventCard.jsx
 │   │   │   ├── BookingModal.jsx
-│   │   │   └── OTPModal.jsx
-│   │   ├── pages/                   # Route-level pages
+│   │   │   ├── OTPModal.jsx
+│   │   │   └── PasswordInput.jsx
+│   │   ├── pages/
 │   │   │   ├── Home.jsx
 │   │   │   ├── Events.jsx
 │   │   │   ├── EventDetail.jsx
-│   │   │   ├── Dashboard.jsx        # User booking dashboard
+│   │   │   ├── Dashboard.jsx
 │   │   │   ├── Login.jsx
 │   │   │   ├── Register.jsx
 │   │   │   └── admin/
 │   │   │       ├── AdminDashboard.jsx
 │   │   │       ├── ManageEvents.jsx
 │   │   │       └── ManageBookings.jsx
-│   │   ├── context/                 # Auth context
-│   │   ├── utils/                   # Axios instance, helpers
+│   │   ├── context/
+│   │   │   └── AuthContext.jsx
+│   │   ├── utils/
+│   │   │   ├── axios.js
+│   │   │   └── helpers.js
 │   │   ├── App.jsx
+│   │   ├── index.css
 │   │   └── main.jsx
 │   ├── index.html
 │   ├── tailwind.config.js
 │   ├── postcss.config.js
-│   └── vite.config.js
+│   ├── vite.config.js
+│   └── vercel.json
 │
-├── server/                          # Node.js + Express Backend
-│   ├── controllers/                 # Route handler logic
-│   │   ├── authController.js        # Register, Login, Logout
-│   │   ├── eventController.js       # CRUD for events
-│   │   ├── bookingController.js     # Booking request + confirm
-│   │   └── otpController.js         # OTP generation & validation
+├── server/                          # Node.js + Express API
+│   ├── controllers/
+│   │   ├── authController.js        # Register, login, logout, current user
+│   │   ├── eventController.js       # Event CRUD
+│   │   ├── bookingController.js     # Booking creation, confirmation, cancellation
+│   │   └── otpController.js         # OTP request and verification
 │   ├── middleware/
-│   │   ├── authMiddleware.js        # JWT verify middleware
+│   │   ├── authMiddleware.js        # JWT verification
 │   │   └── adminMiddleware.js       # Admin role guard
 │   ├── models/
-│   │   ├── User.js                  # User schema (name, email, password, role)
-│   │   ├── Event.js                 # Event schema (title, date, venue, seats)
-│   │   └── Booking.js               # Booking schema (user, event, status, OTP)
+│   │   ├── User.js                  # User + hashed OTP state
+│   │   ├── Event.js                 # Event + seat counts
+│   │   └── Booking.js               # Booking + OTP verification proof
 │   ├── routes/
 │   │   ├── authRoutes.js
 │   │   ├── eventRoutes.js
 │   │   ├── bookingRoutes.js
 │   │   └── otpRoutes.js
 │   ├── utils/
-│   │   └── sendEmail.js             # Nodemailer email utility
-│   ├── seed.js                      # Database seeder (users + events)
-│   ├── index.js                     # Express app entry point
-│   ├── .env
+│   │   └── sendEmail.js             # OTP + confirmation email templates
+│   ├── seed.js
+│   ├── index.js
+│   ├── .env.example
 │   └── package.json
 │
+├── .github/workflows/node.js.yml
 ├── .gitignore
+├── Flowchart.png
 ├── LICENSE
 └── README.md
 ```
@@ -169,143 +188,232 @@ EventStack/
 
 ### Prerequisites
 
-- Node.js >= 18.x
-- MongoDB (local or [MongoDB Atlas](https://www.mongodb.com/cloud/atlas))
-- npm or yarn
+- Node.js 20.19 or newer
+- MongoDB local instance or a MongoDB Atlas cluster
+- A Gmail account with an **App Password** (or another SMTP provider)
 
-### 1. Clone the Repository
+### 1. Clone and install
 
 ```bash
-git clone https://github.com/yourusername/eventora.git
-cd eventora
+git clone https://github.com/Lovelydehar3/Event-booker.git
+cd Event-booker
+
+cd server
+npm install
+
+cd ../client
+npm install
 ```
 
-### 2. Setup the Server
+### 2. Configure the server
 
 ```bash
 cd server
-npm install
+cp .env.example .env
 ```
 
-Create a `.env` file in `/server` (see [Environment Variables](#-environment-variables)).
+Fill in at least:
+
+```env
+MONGO_URI=mongodb://127.0.0.1:27017/eventora
+JWT_SECRET=replace_with_a_long_random_secret
+EMAIL_USER=your_email@gmail.com
+EMAIL_PASS=your_google_app_password
+```
+
+For local testing without SMTP, set:
+
+```env
+ALLOW_DEV_OTP=true
+```
+
+The API will then return `devOtp` when email delivery fails. **Never enable this in production.**
+
+### 3. Seed sample data
 
 ```bash
-# Seed the database with sample users & events
-node seed.js
+cd server
+npm run seed
+```
 
-# Start the server
+Demo accounts:
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@eventora.com` | `password123` |
+| User | `user@eventora.com` | `password123` |
+
+### 4. Run locally
+
+```bash
+# Terminal 1
+cd server
+npm run dev
+
+# Terminal 2
+cd client
+cp .env.example .env
 npm run dev
 ```
 
-Server runs at: `http://localhost:5000`
-
-### 3. Setup the Client
-
-```bash
-cd ../client
-npm install
-npm run dev
-```
-
-Client runs at: `http://localhost:5173`
+- API: `http://localhost:5000`
+- Client: `http://localhost:5173`
 
 ---
 
 ## 🔑 Environment Variables
 
-Create a `.env` file inside the `/server` directory:
+### `server/.env`
+
+| Variable | Required | Description |
+|---|---|---|
+| `MONGO_URI` | Yes | MongoDB connection string |
+| `JWT_SECRET` | Yes | Secret used to sign JWTs |
+| `JWT_EXPIRE` | No | Access token lifetime (default `7d`) |
+| `PORT` | No | API port (default `5000`) |
+| `CLIENT_URLS` | No | Comma-separated extra CORS origins |
+| `EMAIL_HOST` | No | SMTP host (defaults to Gmail service) |
+| `EMAIL_SERVICE` | No | Nodemailer service name when `EMAIL_HOST` is unset (default `gmail`) |
+| `EMAIL_PORT` | No | SMTP port (default `587`) |
+| `EMAIL_SECURE` | No | `true` for implicit TLS (port 465) |
+| `EMAIL_USER` | Yes* | SMTP username / sender address |
+| `EMAIL_PASS` | Yes* | SMTP password or app password |
+| `EMAIL_FROM` | No | Friendly sender, e.g. `"Eventora <mail@example.com>"` |
+| `ALLOW_DEV_OTP` | No | Return OTP in API response on email failure; local only |
+| `DNS_SERVERS` | No | Comma-separated DNS servers for Atlas SRV lookups |
+
+\* Email is required for OTP and confirmation delivery in production.
+
+### `client/.env`
+
+| Variable | Description |
+|---|---|
+| `VITE_API_URL` | API base URL, including `/api` |
+
+Production example:
 
 ```env
-# MongoDB
-MONGO_URI=mongodb+srv://<username>:<password>@cluster.mongodb.net/eventora
-
-# JWT
-JWT_SECRET=your_super_secret_jwt_key
-JWT_EXPIRE=7d
-
-# Email (Nodemailer — Gmail example)
-EMAIL_HOST=smtp.gmail.com
-EMAIL_PORT=587
-EMAIL_USER=your_email@gmail.com
-EMAIL_PASS=your_app_password
-
-# Server
-PORT=5000
-NODE_ENV=development
-
-# DNS (optional, for Mongoose)
-DNS_SERVERS=8.8.4.4,8.8.8.8
+VITE_API_URL=https://event-booker-h0or.onrender.com/api
 ```
-
-> For Gmail, generate an **App Password** from [Google Account Security](https://myaccount.google.com/security).
 
 ---
 
 ## 📡 API Endpoints
 
-### Auth Routes — `/api/auth`
-| Method | Endpoint | Description | Access |
-|--------|----------|-------------|--------|
-| POST | `/register` | Register new user | Public |
-| POST | `/login` | Login & receive JWT | Public |
-| POST | `/logout` | Clear auth cookie | Private |
+### Auth — `/api/auth`
 
-### OTP Routes — `/api/otp`
-| Method | Endpoint | Description | Access |
-|--------|----------|-------------|--------|
-| POST | `/request` | Generate & email OTP | Private |
-| POST | `/verify` | Validate submitted OTP | Private |
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/register` | Public | Create an unverified account |
+| POST | `/login` | Public | Log in and receive a JWT |
+| POST | `/logout` | Private | Stateless logout acknowledgement |
+| GET | `/me` | Private | Get the current user |
 
-### Event Routes — `/api/events`
-| Method | Endpoint | Description | Access |
-|--------|----------|-------------|--------|
-| GET | `/` | Get all events | Public |
-| GET | `/:id` | Get single event | Public |
-| POST | `/` | Create event | Admin |
-| PUT | `/:id` | Update event | Admin |
-| DELETE | `/:id` | Delete event | Admin |
+### OTP — `/api/otp`
 
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/request` | Public / Private | Send an account or booking OTP |
+| POST | `/verify` | Public / Private | Verify an OTP and receive auth or booking proof |
 
-281### Booking Routes — `/api/bookings`
-| Method | Endpoint | Description | Access |
-|--------|----------|-------------|--------|
-| POST | `/` | Submit booking request | Private |
-| GET | `/my` | Get user's bookings | Private |
-| GET | `/` | Get all bookings | Admin |
-| PATCH | `/:id/confirm` | Confirm booking | Admin |
-| PATCH | `/:id/reject` | Reject booking | Admin |
+Request body examples:
 
----
-
-
-**Sample Events** including:
-- Node.js Developer Retreat
-- Full-Stack Web Development Workshop
-- *(and more — located in Silicon Valley Innovation Center, CA)*
-
-> ⚠️ Change all passwords before deploying to production!
-
----
-
-## 🗂️ Booking Status States
-
-```
-PENDING  ──► CONFIRMED
-         └─► REJECTED
+```json
+{ "email": "user@example.com", "purpose": "account_verification" }
 ```
 
-- **Pending** — Booking submitted, awaiting admin review
-- **Confirmed** — Admin approved, seat deducted, confirmation email sent
-- **Rejected** — Admin declined the request
+```json
+{ "email": "user@example.com", "purpose": "event_booking", "eventId": "<event-id>" }
+```
+
+Verify body:
+
+```json
+{ "email": "user@example.com", "otp": "123456", "purpose": "account_verification" }
+```
+
+### Events — `/api/events`
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| GET | `/` | Public | List events (`search`, `category`, `upcoming`) |
+| GET | `/:id` | Public | Get one event |
+| POST | `/` | Admin | Create an event |
+| PUT | `/:id` | Admin | Update an event |
+| DELETE | `/:id` | Admin | Delete an event with no active bookings |
+
+### Bookings — `/api/bookings`
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/` | Private | Create a booking using a booking OTP token |
+| GET | `/my` | Private | Get the current user's bookings |
+| GET | `/` | Admin | Get all bookings |
+| PUT | `/:id/confirm` | Admin | Confirm a pending booking and update seats |
+| DELETE | `/:id` | Owner / Admin | Cancel a booking |
+
+Booking creation body:
+
+```json
+{
+  "eventId": "<event-id>",
+  "bookingToken": "<token returned by POST /api/otp/verify>"
+}
+```
 
 ---
 
-## 👥 Roles
+## 🗂️ Booking Status Lifecycle
 
-| Role | Capabilities |
-|------|-------------|
-| `user` | Browse events, request bookings, view own dashboard |
-| `admin` | All user capabilities + create/manage events, approve/reject bookings, view analytics |
+```text
+                 ┌──► CONFIRMED ──► confirmation email
+PENDING ─────────┤
+                 └──► CANCELLED (rejected)
+CONFIRMED ───────────► CANCELLED (seat restored)
+```
+
+- **Pending** — OTP-verified request awaiting admin review.
+- **Confirmed** — Admin approved; one seat deducted; confirmation email sent.
+- **Cancelled** — Request rejected or booking cancelled; a confirmed seat is restored.
+
+---
+
+## ☁️ Deployment
+
+### Render (API)
+
+- Root directory: `server`
+- Build command: `npm install`
+- Start command: `npm start`
+- Add all required environment variables from `server/.env.example`
+- Set `CLIENT_URLS` to your deployed frontend origin if it changes
+
+### Vercel (client)
+
+- Root directory: `client`
+- Framework preset: Vite
+- Build command: `npm run build`
+- Output directory: `dist`
+- Add `VITE_API_URL=https://event-booker-h0or.onrender.com/api`
+
+`client/vercel.json` includes the SPA rewrite so React Router routes work on refresh.
+
+---
+
+## 🧪 Useful Scripts
+
+```bash
+# server
+npm run dev       # nodemon
+npm start         # production start
+npm run seed      # reset and seed the database
+npm test          # syntax check
+
+# client
+npm run dev       # Vite dev server
+npm run build     # production build
+npm run preview   # preview the build
+```
 
 ---
 
@@ -313,12 +421,8 @@ PENDING  ──► CONFIRMED
 
 This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
 
----
-
 <div align="center">
 
 Made with ❤️ using the **MERN Stack**
-
-⭐ Star this repo if you found it helpful!
 
 </div>
