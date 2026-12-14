@@ -281,6 +281,8 @@ npm run dev
 
 \* Email is required for OTP and confirmation delivery in production. Brevo is preferred because Render's free tier blocks outbound SMTP ports.
 
+> Verify the sender email in Brevo before using `EMAIL_FROM`.
+
 ### `client/.env`
 
 | Variable | Description |
