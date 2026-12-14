@@ -26,7 +26,7 @@ The project follows a clean layered architecture:
 - **Node.js + Express** REST API
 - **MongoDB + Mongoose** data layer
 - **JWT** authentication and **bcryptjs** password/OTP hashing
-- **Nodemailer** transactional email delivery
+- **Brevo HTTPS API** (preferred) or **Nodemailer** (SMTP fallback) for transactional email delivery
 
 ---
 
@@ -105,7 +105,7 @@ Admin ──► Confirm Booking ──► Update Seats ──► Send Confirmati
 | Backend | Node.js, Express 5 |
 | Database | MongoDB, Mongoose |
 | Auth | JWT, bcryptjs |
-| Email | Nodemailer |
+| Email | Brevo (preferred) / Nodemailer (fallback) |
 | State | React Context + local state |
 | Deployment | Vercel (client), Render (API) |
 
@@ -190,7 +190,7 @@ EventStack/
 
 - Node.js 20.19 or newer
 - MongoDB local instance or a MongoDB Atlas cluster
-- A Gmail account with an **App Password** (or another SMTP provider)
+- A [Brevo](https://www.brevo.com) account (preferred) or an SMTP provider
 
 ### 1. Clone and install
 
@@ -217,9 +217,11 @@ Fill in at least:
 ```env
 MONGO_URI=mongodb://127.0.0.1:27017/eventora
 JWT_SECRET=replace_with_a_long_random_secret
-EMAIL_USER=your_email@gmail.com
-EMAIL_PASS=your_google_app_password
+BREVO_API_KEY=your_brevo_api_key
+EMAIL_FROM="Eventora <your_verified_sender@gmail.com>"
 ```
+
+Brevo is preferred because Render's free tier blocks outbound SMTP ports. A Nodemailer/SMTP fallback is also supported if `BREVO_API_KEY` is not set.
 
 For local testing without SMTP, set:
 
@@ -272,17 +274,12 @@ npm run dev
 | `JWT_EXPIRE` | No | Access token lifetime (default `7d`) |
 | `PORT` | No | API port (default `5000`) |
 | `CLIENT_URLS` | No | Comma-separated extra CORS origins |
-| `EMAIL_HOST` | No | SMTP host (defaults to Gmail service) |
-| `EMAIL_SERVICE` | No | Nodemailer service name when `EMAIL_HOST` is unset (default `gmail`) |
-| `EMAIL_PORT` | No | SMTP port (default `587`) |
-| `EMAIL_SECURE` | No | `true` for implicit TLS (port 465) |
-| `EMAIL_USER` | Yes* | SMTP username / sender address |
-| `EMAIL_PASS` | Yes* | SMTP password or app password |
-| `EMAIL_FROM` | No | Friendly sender, e.g. `"Eventora <mail@example.com>"` |
+| `BREVO_API_KEY` | Yes* | Brevo API key used to send emails over HTTPS |
+| `EMAIL_FROM` | Yes* | Brevo sender, e.g. `"Eventora <your_verified_sender@gmail.com>"` |
 | `ALLOW_DEV_OTP` | No | Return OTP in API response on email failure; local only |
 | `DNS_SERVERS` | No | Comma-separated DNS servers for Atlas SRV lookups |
 
-\* Email is required for OTP and confirmation delivery in production.
+\* Email is required for OTP and confirmation delivery in production. Brevo is preferred because Render's free tier blocks outbound SMTP ports.
 
 ### `client/.env`
 

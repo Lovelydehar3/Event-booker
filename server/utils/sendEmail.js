@@ -1,5 +1,8 @@
 const nodemailer = require('nodemailer');
 
+const BREVO_SEND_URL = 'https://api.brevo.com/v3/email/send';
+const SEND_TIMEOUT_MS = 15 * 1000;
+
 let transporter = null;
 
 const escapeHtml = (value = '') =>
@@ -10,11 +13,72 @@ const escapeHtml = (value = '') =>
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
 
+const parseSender = (from = '') => {
+    const match = /^(.+?)\s+<(.*)>$/.exec(String(from || '').trim());
+
+    if (match) {
+        return { name: match[1].trim() || 'Eventora', email: match[2].trim() };
+    }
+
+    return { name: 'Eventora', email: String(from || '').trim() };
+};
+
+const parseRecipient = (to = '') => {
+    return { name: '', email: String(to || '').trim() };
+};
+
+const getBrevoSender = () => {
+    return parseSender(process.env.EMAIL_FROM || 'Eventora <noreply@eventora.com>');
+};
+
+const sendEmailViaBrevo = async ({ to, subject, html, text }) => {
+    if (!process.env.BREVO_API_KEY) {
+        throw new Error('Brevo API key is not configured.');
+    }
+
+    const payload = {
+        sender: getBrevoSender(),
+        subject,
+        html,
+        text,
+        to: [parseRecipient(to)]
+    };
+
+    let response;
+
+    try {
+        response = await fetch(BREVO_SEND_URL, {
+            method: 'POST',
+            headers: {
+                'apikey': process.env.BREVO_API_KEY,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(SEND_TIMEOUT_MS)
+        });
+    } catch (error) {
+        throw new Error(`Brevo request failed: ${error.message}`);
+    }
+
+    const responseBody = await response.text();
+
+    if (!response.ok) {
+        throw new Error(`Brevo API error ${response.status}: ${responseBody}`);
+    }
+
+    try {
+        return await response.json();
+    } catch (error) {
+        // Brevo always returns JSON on success; tolerate a proxy that returns an empty body.
+        return {};
+    }
+};
+
 const getTransporter = () => {
     if (transporter) return transporter;
 
     if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-        const error = new Error('Email service is not configured. Set EMAIL_USER and EMAIL_PASS.');
+        const error = new Error('Email service is not configured. Set EMAIL_USER and EMAIL_PASS, or set BREVO_API_KEY.');
         error.code = 'EMAIL_NOT_CONFIGURED';
         throw error;
     }
@@ -30,14 +94,20 @@ const getTransporter = () => {
             auth: {
                 user: process.env.EMAIL_USER,
                 pass: process.env.EMAIL_PASS
-            }
+            },
+            connectionTimeout: 10 * 1000,
+            greetingTimeout: 10 * 1000,
+            socketTimeout: 15 * 1000
         })
         : nodemailer.createTransport({
             service: process.env.EMAIL_SERVICE || 'gmail',
             auth: {
                 user: process.env.EMAIL_USER,
                 pass: process.env.EMAIL_PASS
-            }
+            },
+            connectionTimeout: 10 * 1000,
+            greetingTimeout: 10 * 1000,
+            socketTimeout: 15 * 1000
         });
 
     return transporter;
@@ -46,10 +116,20 @@ const getTransporter = () => {
 const sendEmail = async ({ to, subject, html, text }) => {
     if (!to) throw new Error('An email recipient is required.');
 
+    if (process.env.BREVO_API_KEY) {
+        return sendEmailViaBrevo({ to, subject, html, text });
+    }
+
     const mailer = getTransporter();
     const from = process.env.EMAIL_FROM || `Eventora <${process.env.EMAIL_USER}>`;
 
-    return mailer.sendMail({ from, to, subject, html, text });
+    return mailer.sendMail({
+        from,
+        to,
+        subject,
+        html,
+        text
+    });
 };
 
 const sendOTPEmail = async ({ to, name, otp, purpose, eventTitle }) => {
@@ -67,7 +147,7 @@ const sendOTPEmail = async ({ to, name, otp, purpose, eventTitle }) => {
                 </div>
                 <div style="padding: 32px; text-align: center; color: #111827;">
                     <p style="margin: 0 0 8px; font-size: 16px;">Hi ${escapeHtml(name || 'there')},</p>
-                    <h1 style="margin: 0 0 12px; font-size: 24px;">${title}</h1>
+                    <h1 style="margin: 0 12px;">${title}</h1>
                     <p style="margin: 0 0 24px; color: #4b5563; line-height: 1.6;">${intro}</p>
                     <div style="display: inline-block; padding: 16px 28px; background: #f3f4f6; border-radius: 12px; font-size: 30px; font-weight: 800; letter-spacing: 8px; color: #111827;">
                         ${escapeHtml(otp)}
@@ -100,9 +180,9 @@ const sendBookingConfirmationEmail = async ({ to, name, event, bookingId }) => {
                 <div style="background: #111827; color: #ffffff; padding: 24px 32px;">
                     <h2 style="margin: 0; font-size: 20px;">Eventora</h2>
                 </div>
-                <div style="padding: 32px; color: #111827;">
+                <div style="padding: 32px; text-align: center; color: #111827;">
                     <p style="margin: 0 0 8px; font-size: 16px;">Hi ${escapeHtml(name || 'there')},</p>
-                    <h1 style="margin: 0 0 12px; font-size: 24px;">Your booking is confirmed</h1>
+                    <h1 style="margin: 0 12px;">Your booking is confirmed</h1>
                     <p style="margin: 0 0 24px; color: #4b5563; line-height: 1.6;">
                         Great news! Your booking for <strong>${escapeHtml(eventTitle)}</strong> has been approved.
                     </p>
@@ -111,10 +191,7 @@ const sendBookingConfirmationEmail = async ({ to, name, event, bookingId }) => {
                         ${eventLocation ? `<p style="margin: 0 0 8px;"><strong>Venue:</strong> ${escapeHtml(eventLocation)}</p>` : ''}
                         ${bookingId ? `<p style="margin: 0;"><strong>Booking ID:</strong> ${escapeHtml(bookingId)}</p>` : ''}
                     </div>
-                    <p style="margin: 0; color: #4b5563; line-height: 1.6;">Please carry this email or your booking ID on the day of the event.</p>
-                </div>
-                <div style="padding: 16px 32px; background: #f9fafb; color: #9ca3af; font-size: 12px; text-align: center;">
-                    Thank you for choosing Eventora.
+                    <p style="margin: 0 0 24px; color: #4b5563; line-height: 1.6;">Please carry this email or your booking ID on the day of the event.</p>
                 </div>
             </div>
         </div>
